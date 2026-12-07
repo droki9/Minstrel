@@ -833,6 +833,9 @@ end
 
 local ITEM_H = 16
 local MAX_VISIBLE = 16
+local LIST_FOOTER_H = 16   -- strip under a long list for "scroll for more"
+local LIST_ARROW = 16      -- size of the back-to-top arrow at the top right of a scrolled list
+local LIST_ARROW_ROOM = 20 -- how far the top row's text and star move left for it
 local trackItems = {}   -- tracks for the area shown
 local listItems = {}    -- what the open list is showing
 local listMode          -- "tracks" or "zones"
@@ -1230,7 +1233,10 @@ local function RenderList()
   local visible = math.min(total, MAX_VISIBLE)
   local pinned = PinnedCount()
   listOffset = math.max(0, math.min(listOffset, total - visible))
-  list:SetHeight(visible * ITEM_H + 12)
+  -- A long list gets a footer below the rows for "scroll for more", shown
+  -- while there's more below.
+  local scrolls = total > visible
+  list:SetHeight(visible * ITEM_H + 12 + (scrolls and LIST_FOOTER_H or 0))
   -- A faint line under the pinned rows.
   list.divider:ClearAllPoints()
   if pinned > 0 and pinned < visible then
@@ -1240,6 +1246,10 @@ local function RenderList()
   else
     list.divider:Hide()
   end
+  -- The back-to-top arrow sits at the right end of the top row once the top
+  -- has scrolled away; that row's text and star move left to make room.
+  local showTop = scrolls and listOffset > 0
+  list.top:SetShown(showTop)
   for i = 1, MAX_VISIBLE do
     local b = list.buttons[i]
     local item = listItems[(i <= pinned) and i or (i + listOffset)]
@@ -1247,7 +1257,9 @@ local function RenderList()
       b.item = item
       b.text:SetText(ItemText(item))
       -- A star on the right of every track row: grey = not a favorite, gold = favorite.
-      b.text:SetPoint("RIGHT", item.fileID and -22 or -4, 0)
+      local room = (i == 1 and showTop) and LIST_ARROW_ROOM or 0
+      b.star:SetPoint("RIGHT", -4 - room, 0)
+      b.text:SetPoint("RIGHT", (item.fileID and -22 or -4) - room, 0)
       if item.fileID then
         local fav = IsFavorite(item.fileID)
         b.star.fav = fav
@@ -1284,7 +1296,7 @@ local function RenderList()
       b:Hide()
     end
   end
-  list.more:SetShown(total > visible)
+  list.more:SetShown(scrolls and listOffset < total - visible)
 end
 
 -- Star or unstar a track. Removing the song Shuffle is playing in Favorites
@@ -2234,8 +2246,29 @@ local function CreateUI()
   list.measure = list:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
   list.measure:Hide()
   list.more = list:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-  list.more:SetPoint("BOTTOMRIGHT", -8, 3)
   list.more:SetText("scroll for more")
+  list.more:SetPoint("BOTTOMRIGHT", -10, 6)
+  -- Back to the top of a long list: at the right end of the top row, shown
+  -- once the list has scrolled (see RenderList).
+  local top = CreateFrame("Button", nil, list)
+  top:SetSize(LIST_ARROW, LIST_ARROW)
+  top:SetPoint("TOPRIGHT", -6, -6)
+  top:SetFrameLevel(list:GetFrameLevel() + 5)   -- above the row buttons
+  top:SetNormalTexture("Interface\\Buttons\\UI-ScrollBar-ScrollUpButton-Up")
+  top:SetPushedTexture("Interface\\Buttons\\UI-ScrollBar-ScrollUpButton-Down")
+  top:SetHighlightTexture("Interface\\Buttons\\UI-ScrollBar-ScrollUpButton-Highlight", "ADD")
+  top:SetScript("OnClick", function()
+    listOffset = 0
+    RenderList()
+  end)
+  top:SetScript("OnEnter", function(self)
+    GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+    GameTooltip:SetText("Back to the top", 1, 1, 1)
+    GameTooltip:Show()
+  end)
+  top:SetScript("OnLeave", function() GameTooltip:Hide() end)
+  top:Hide()
+  list.top = top
 
   frame:SetScript("OnHide", function() list:Hide() HideFileTip() volumePanel:Hide() end)
   frame:SetShown(db.shown)
