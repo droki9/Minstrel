@@ -272,8 +272,71 @@ end
 
 local function FavoritesEntry()
   local list = {}
-  for _, id in ipairs(db.favorites) do list[#list + 1] = id end
+  for _, id in ipairs(db.favorites) do
+    -- A pack track (negative ID) whose pack isn't installed now: kept in the
+    -- saved list, left out here until the pack is back.
+    if id > 0 or DATA.files[id] then list[#list + 1] = id end
+  end
   return { day = list, night = list, anyTime = true, label = "Favorites" }
+end
+
+-- Music packs ---------------------------------------------------------------
+-- A pack is a separate addon (## RequiredDeps: Minstrel) that adds music of
+-- its own: its files call Minstrel_AddPack once while loading. Each category
+-- shows in the zone list under the pack's name and plays like a zone, at any
+-- time of day. Pack tracks are files on disk, so each gets a negative ID made
+-- from its path: the same every session (favorites and /minst rename keep
+-- working) and never one of the game's file IDs, which are positive.
+local PACK_KEY = "\001pack:"     -- browse key prefix: PACK_KEY .. pack .. "/" .. category
+local packs = {}                 -- in load order: { name, categories = { { key, name, entry } } }
+local packCategory = {}          -- browse key -> category
+
+local function PathID(path)
+  local h = 5381
+  path = path:lower()
+  for i = 1, #path do h = (h * 33 + path:byte(i)) % 2147483647 end
+  return -(h + 1)
+end
+
+---@class MinstrelPackTrack
+---@field path string    the file, e.g. "Interface\\AddOns\\MyPack\\Music\\song.ogg"
+---@field title string   the name shown in Minstrel
+---@field length number  seconds (WoW can't tell an addon how long a file is)
+
+---@class MinstrelPackCategory
+---@field name string                 shown in the zone list, e.g. "Night Elf"
+---@field tracks MinstrelPackTrack[]
+
+--- Adds a pack's music. Call once, while the pack loads.
+---@param packName string                     heading in the zone list
+---@param categories MinstrelPackCategory[]
+function Minstrel_AddPack(packName, categories)
+  if type(packName) ~= "string" or type(categories) ~= "table" then return end
+  local pack = { name = packName, categories = {} }
+  local skipped = 0
+  for _, cat in ipairs(categories) do
+    local ids = {}
+    for _, t in ipairs(cat.tracks or {}) do
+      if type(t.path) == "string" and type(t.title) == "string" and type(t.length) == "number" and t.length > 0 then
+        local id = PathID(t.path)
+        DATA.files[id], DATA.names[id], DATA.lengths[id] = t.path, t.title, t.length
+        ids[#ids + 1] = id
+      else
+        skipped = skipped + 1
+      end
+    end
+    if type(cat.name) == "string" and #ids > 0 then
+      local key = PACK_KEY .. packName .. "/" .. cat.name
+      local c = { key = key, name = cat.name,
+        entry = { day = ids, night = ids, anyTime = true, label = cat.name } }
+      pack.categories[#pack.categories + 1] = c
+      packCategory[key] = c
+    end
+  end
+  if #pack.categories > 0 then packs[#packs + 1] = pack end
+  if skipped > 0 then
+    Print(("%s: %d track(s) skipped (each needs a path, a title and a length)."):format(packName, skipped))
+  end
 end
 
 -- Returns zoneName, subName, entry, usedSubzoneEntry, isBrowsing.
@@ -284,6 +347,8 @@ local function Lookup(real)
   if browsing then
     zone, sub = browseZone, browseSub or ""
     if zone == FAV then return "Favorites", "", FavoritesEntry(), false, browsing end
+    local cat = packCategory[zone]
+    if cat then return cat.name, "", cat.entry, false, browsing end
   else
     zone, sub = GetZoneText() or "", GetSubZoneText() or ""
   end
@@ -712,7 +777,7 @@ local function StartMusic(fileID)
     noHold = true
   end
   FadeSwitch(function()
-    PlayMusic(fileID)
+    PlayMusic(fileID < 0 and DATA.files[fileID] or fileID)   -- pack tracks play by path
     nowStartedAt = GetTime()
   end)
 end
@@ -835,6 +900,7 @@ local function ShowFileTip(fileID)
   HideFileTip()
   if not fileID then return end
   local raw = DATA.files[fileID] or "unknown file"
+  if fileID < 0 then raw = raw:match("[^\\/]+$") or raw end   -- a pack's file: just its name
   local line = "|cffaaaaaaFile:|r " .. raw .. "  |cff888888(" .. fileID .. ")|r"
   if DATA.versions[fileID] == "new" then
     line = line .. "\n" .. GREEN .. "New in Forever|r"
@@ -1411,6 +1477,17 @@ OpenZoneList = function(keepOpen)
   }
   if browseZone then
     items[#items + 1] = { label = GREEN .. "Back to where I am|r", onClick = ReturnHere, pinned = true }
+  end
+  -- Music packs, each under its own heading, before the zones.
+  for _, pack in ipairs(packs) do
+    items[#items + 1] = { header = pack.name }
+    for _, cat in ipairs(pack.categories) do
+      items[#items + 1] = {
+        label = cat.name .. " |cff999999(" .. #cat.entry.day .. ")|r",
+        checked = (browseZone == cat.key),
+        onClick = function() Browse(cat.key, "") end,
+      }
+    end
   end
   items[#items + 1] = { header = "Zones" }
   for _, zone in ipairs(SortedKeys(DATA.zones)) do
@@ -2589,7 +2666,7 @@ SlashCmdList.MINSTREL = function(msg)
     DevReport()
   elseif cmd == "rename" then
     -- /minst rename <fileID> <new name>   (no name: back to the built-in one)
-    local id, name = rest:match("^(%d+)%s*(.-)%s*$")
+    local id, name = rest:match("^(%-?%d+)%s*(.-)%s*$")   -- pack tracks have negative IDs
     id = tonumber(id)
     if not id then
       Print("Usage: /minst rename <fileID> <new name>. Hover a track to see its file ID. Leave the name out to undo.")
