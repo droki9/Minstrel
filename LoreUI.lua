@@ -19,6 +19,12 @@ local HISTORY_MAX   = 8     -- places remembered for the arrows
 local DECK_MAX      = 10    -- cards the arrows can step through
 local SCROLL_SPEED  = 8     -- auto-scroll, in UI units per second (a line is about 12)
 local BODY_SPACING  = 2     -- extra space between lines of the card's text
+-- The card's text grows with the page: at the default size it is the normal
+-- size; drag the page bigger in either direction (Resize.lua) and it scales up
+-- with the page's area, within limits.
+local TEXT_BASE_WIDTH = 300 -- page width at which the text is its normal size (with PAGE_H)
+local TEXT_SCALE_MIN  = 0.9 -- smallest the text gets (narrowest page)
+local TEXT_SCALE_MAX  = 2.0 -- largest the text gets (widest page)
 local START_DELAY   = 4     -- seconds to read the first lines before scrolling
 local WHEEL_STEP    = 20    -- UI units per mouse-wheel notch
 local PAGE_ALPHA    = 0.85  -- default background opacity (settings slider: MinstrelDB.loreAlpha)
@@ -110,6 +116,7 @@ end
 
 local page, scroll, body, title, counter, older, newer, minimize
 local phase, phaseTime, offset, maxOffset = "done", 0, 0, 0
+local textScale = 1         -- current text size, set in Render from the page width
 local reopenAfterList
 
 local function Place()
@@ -179,6 +186,15 @@ local function Render(i)
   older:SetShown(#deck > 1)
   newer:SetShown(#deck > 1)
 
+  -- Text size follows the page's size, width and height together (the square
+  -- root of its area against the default); the scroll speeds up to match, so
+  -- the reading pace stays the same at any size.
+  local grow = math.sqrt((page:GetWidth() / TEXT_BASE_WIDTH) * (PageHeight() / PAGE_H))
+  textScale = math.max(TEXT_SCALE_MIN, math.min(TEXT_SCALE_MAX, grow))
+  if body.baseFont and type(body.baseSize) == "number" then
+    body:SetFont(body.baseFont, math.floor(body.baseSize * textScale + 0.5), body.baseFlags)
+    body:SetSpacing(BODY_SPACING * textScale)
+  end
   local width = page:GetWidth() - 2 * PAD
   body:SetWidth(width)
   body:SetText(card.text)
@@ -226,7 +242,7 @@ local function OnUpdate(self, elapsed)
   if phase == "wait" then
     if phaseTime >= START_DELAY then phase = "scroll" end
   elseif phase == "scroll" then
-    offset = math.min(offset + SCROLL_SPEED * elapsed, maxOffset)
+    offset = math.min(offset + SCROLL_SPEED * textScale * elapsed, maxOffset)
     scroll:SetVerticalScroll(offset)
     if offset >= maxOffset then phase = "done" end
   end
@@ -317,6 +333,7 @@ local function Create()
   body:SetJustifyH("LEFT")
   body:SetJustifyV("TOP")
   body:SetSpacing(BODY_SPACING)
+  body.baseFont, body.baseSize, body.baseFlags = body:GetFont()   -- normal size, scaled in Render
   page.child = child
 
   -- The wheel scrolls by hand (and stops the auto-scroll where it is).

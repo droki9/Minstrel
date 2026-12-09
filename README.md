@@ -40,7 +40,7 @@ No music files are included. Everything plays straight from the game's own files
 - **Dungeons** Inside a dungeon you get all of its music together, boss rooms included, and Shuffle plays from all of it.
 - **The Darkmoon Faire** Walk into the Faire and Minstrel switches to its music. You can also pick it from the zone list any time. More event tracks to come.
 - **Controls** Control the game's own music volume with a simple click of a button through the mini-player.
-- **Compact and versatile** The window fits seamlessly into the default UI and any custom UI, packed with buttons and features to musically enhance your journey. Drag the bottom-right corner of the player to make it wider or narrower, or the lore page's corner to change its width and height; right-click a corner to reset its shape. Window size in settings makes everything bigger or smaller, text and buttons included.
+- **Compact and versatile** The window fits seamlessly into the default UI and any custom UI, packed with buttons and features to musically enhance your journey. Drag the bottom-right corner of the player to make it wider or narrower, or the lore page's corner to change its width and height (the bigger the page, the bigger its text); right-click a corner to reset its shape. Window size in settings makes everything bigger or smaller, text and buttons included.
 
 ---
 
