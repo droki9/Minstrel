@@ -45,6 +45,7 @@ end
 
 local function Relayout()
   if Minstrel_Lore_Relayout then Minstrel_Lore_Relayout() end
+  if Minstrel_Refresh then Minstrel_Refresh() end   -- re-fit the track box hint to the new width
 end
 
 local function ApplyScale(scale)

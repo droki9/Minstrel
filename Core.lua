@@ -1229,7 +1229,15 @@ local function UpdateDropdownText()
       if it.fileID and not seen[it.fileID] then seen[it.fileID] = true n = n + 1 end
     end
     local what = browseZone == FAV and (n == 1 and "favorite" or "favorites") or (n == 1 and "track" or "tracks")
-    dropdown.text:SetText("|cffcccccc" .. (n == 1 and ("1 " .. what) or ("Click play or select from " .. n .. " " .. what)) .. "|r")
+    -- The hint never scrolls: use the longest wording that fits the box
+    -- (a narrow or resized player, or a three-digit count, needs a shorter one).
+    local count = n .. " " .. what
+    local hints = n == 1 and { count } or { "Click play or select from " .. count, "Play or pick from " .. count, count }
+    local w = dropdown.text:GetWidth()
+    for k, hint in ipairs(hints) do
+      dropdown.text:SetText("|cffcccccc" .. hint .. "|r")
+      if not (w and w > 0) or dropdown.text:GetUnboundedStringWidth() <= w or k == #hints then break end
+    end
   end
 end
 
@@ -1357,7 +1365,9 @@ local function OpenList(newItems, mode)
     list.measure:SetText(text)
     widest = math.max(widest, list.measure:GetUnboundedStringWidth() + (it.header and 6 or 24) + (it.fileID and 20 or 0))
   end
-  list:SetWidth(math.min(math.max(WIDTH - 16, widest + 20), UIParent:GetWidth() - 20))
+  -- Lined up under the player (which can be resized, see Resize.lua), and only
+  -- wider when a line needs it.
+  list:SetWidth(math.min(math.max(frame:GetWidth() - 16, widest + 20), UIParent:GetWidth() - 20))
   -- Open with the checked line in view.
   listOffset = 0
   local pinned = PinnedCount()
