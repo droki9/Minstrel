@@ -14,8 +14,7 @@ local PAD           = 12    -- inner margin
 local HEADER_H      = 40    -- room for the place name and the "Lore" / "Did you know?" label
 local BUTTON        = 20    -- size of the header buttons
 local HISTORY_MAX   = 5     -- places you can step back through
-local SCROLL_SPEED  = 8     -- auto-scroll's overall pace, in UI units per second
-local GLIDE_TIME    = 0.5   -- seconds each line takes to glide up (it rests in between)
+local SCROLL_SPEED  = 8     -- auto-scroll, in UI units per second (a line is about 12)
 local BODY_SPACING  = 2     -- extra space between lines of the card's text
 local START_DELAY   = 4     -- seconds to read the first lines before scrolling
 local WHEEL_STEP    = 20    -- UI units per mouse-wheel notch
@@ -154,46 +153,16 @@ local function ApplyMinimized()
   SetMinimizeLook()
 end
 
--- One line of body text, in UI units.
-local function LineHeight()
-  local _, size = body:GetFont()
-  return (size or 10) + BODY_SPACING
-end
-
--- Scroll positions on whole screen pixels: text drawn between pixels shimmers.
-local function Snap(y)
-  local px = 1
-  if GetPhysicalScreenSize then
-    local _, h = GetPhysicalScreenSize()
-    local scale = page:GetEffectiveScale()
-    if h and h > 0 and scale and scale > 0 then px = 768 / h / scale end
-  end
-  return math.floor(y / px + 0.5) * px
-end
-
--- Slow scroll through a long card, a line at a time: each line glides up
--- with a soft start and stop, then rests, so the overall pace is
--- SCROLL_SPEED. It stops at the end and stays open.
-local glideFrom, glideTo
+-- Slow, steady scroll through a long card; it stops at the end and stays open.
 local function OnUpdate(self, elapsed)
   if phase == "done" or Minimized() or self:IsMouseOver() then return end
   phaseTime = phaseTime + elapsed
-  local line = LineHeight()
-  if phase == "wait" or phase == "rest" then
-    local pause = (phase == "wait") and START_DELAY or math.max(0, line / SCROLL_SPEED - GLIDE_TIME)
-    if phaseTime >= pause then
-      glideFrom, glideTo = offset, math.min(offset + line, maxOffset)
-      phase, phaseTime = "glide", 0
-    end
-  elseif phase == "glide" then
-    local t = math.min(phaseTime / GLIDE_TIME, 1)
-    t = t * t * (3 - 2 * t)   -- ease in and out
-    offset = glideFrom + (glideTo - glideFrom) * t
-    scroll:SetVerticalScroll(Snap(offset))
-    if phaseTime >= GLIDE_TIME then
-      offset = glideTo
-      phase, phaseTime = (offset >= maxOffset) and "done" or "rest", 0
-    end
+  if phase == "wait" then
+    if phaseTime >= START_DELAY then phase = "scroll" end
+  elseif phase == "scroll" then
+    offset = math.min(offset + SCROLL_SPEED * elapsed, maxOffset)
+    scroll:SetVerticalScroll(offset)
+    if offset >= maxOffset then phase = "done" end
   end
 end
 
