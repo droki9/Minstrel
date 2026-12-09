@@ -83,6 +83,7 @@ local function ShowHelp()
     "  /minst minimap - show or hide the minimap button (now " .. OnOff(not db.minimapHide) .. ")",
     "  /minst day <start> <night> - set day/night hours, e.g. /minst day 6 18",
     "  /minst rename <fileID> <name> - give a track your own name (leave the name out to undo)",
+    "  /minst lore - open or close the lore page (or click the book); /minst lore on/off - open it by itself in new places (now " .. OnOff(not db.loreOff) .. ")",
     "  /minst loginhelp - the two tips in chat when you log in (now " .. OnOff(db.loginHelp) .. ")",
     "  /minst dev - developer mode, for bug fixing (now " .. OnOff(db.dev) .. ")",
     "  /minst settings - open the settings window (or click the cogwheel)",
@@ -1198,8 +1199,8 @@ local function UpdateDropdownText()
     end
   else
     local n = #Candidates(trackItems)
-    local what = browseZone == FAV and (n == 1 and "favorite" or "favorites") or (n == 1 and "area track" or "area tracks")
-    dropdown.text:SetText("|cffcccccc" .. (n == 1 and ("1 " .. what) or ("Choose from " .. n .. " " .. what)) .. "|r")
+    local what = browseZone == FAV and (n == 1 and "favorite" or "favorites") or (n == 1 and "track" or "tracks")
+    dropdown.text:SetText("|cffcccccc" .. (n == 1 and ("1 " .. what) or ("Click play or select from " .. n .. " " .. what)) .. "|r")
   end
 end
 
@@ -1856,10 +1857,35 @@ local function CreateUI()
     GameTooltip:Hide()
   end)
 
+  -- Gold book left of the cogwheel: opens and closes the lore page (LoreUI.lua).
+  local book = CreateFrame("Button", nil, frame)
+  book:SetSize(16, 16)
+  book:SetPoint("RIGHT", cog, "LEFT", -5, 0)
+  local bookIcon = book:CreateTexture(nil, "ARTWORK")
+  bookIcon:SetAllPoints()
+  if C_Texture and C_Texture.GetAtlasInfo and C_Texture.GetAtlasInfo("Campaign-QuestLog-LoreBook") then
+    bookIcon:SetAtlas("Campaign-QuestLog-LoreBook")
+  else
+    bookIcon:SetTexture("Interface\\QuestFrame\\UI-QuestLog-BookIcon")
+  end
+  bookIcon:SetDesaturated(true)
+  bookIcon:SetVertexColor(GOLD_R, GOLD_G, GOLD_B)
+  book:SetScript("OnClick", function() if Minstrel_Lore_Toggle then Minstrel_Lore_Toggle() end end)
+  book:SetScript("OnEnter", function(self)
+    bookIcon:SetVertexColor(1, 1, 0.6)
+    GameTooltip:SetOwner(self, "ANCHOR_TOP")
+    GameTooltip:SetText("Lore of this place")
+    GameTooltip:Show()
+  end)
+  book:SetScript("OnLeave", function()
+    bookIcon:SetVertexColor(GOLD_R, GOLD_G, GOLD_B)
+    GameTooltip:Hide()
+  end)
+
   -- "Back to where I am" (only while browsing).
   hereButton = CreateFrame("Button", nil, frame)
   hereButton:SetSize(16, 16)
-  hereButton:SetPoint("RIGHT", cog, "LEFT", -2, 0)
+  hereButton:SetPoint("RIGHT", book, "LEFT", -2, 0)
   hereButton:SetNormalTexture("Interface\\Buttons\\UI-RefreshButton")
   hereButton:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
   hereButton:SetScript("OnClick", ReturnHere)
@@ -2623,6 +2649,11 @@ local function CreateSettings()
   Tip(reset, "Move the window back to the middle of the screen.\n/minst reset")
   y = y - 32
 
+  Section("Lore")
+  Check("Open lore in new places", "The lore page opens by itself under the player when you walk into a place for the first time each session. The book on the player opens it anytime.\n/minst lore - open or close the lore page\n/minst lore on/off",
+    function() return not db.loreOff end, function(v) db.loreOff = not v end)
+  y = y - 6
+
   Section("Chat")
   Check("Message in chat at login", "Two short tips in chat when you log in.\n/minst loginhelp",
     function() return db.loginHelp end, SetLoginHelp)
@@ -2713,6 +2744,8 @@ SlashCmdList.MINSTREL = function(msg)
     Minstrel_Refresh()
   elseif cmd == "reset" then
     ResetPosition()
+  elseif cmd == "lore" then
+    if Minstrel_Lore_Command then Minstrel_Lore_Command(rest) end
   else
     Print("Unknown command. Type /minst for help.")
   end

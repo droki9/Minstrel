@@ -8,4 +8,6 @@
 
 Data.lua
 Titles.lua
+Lore.lua
 Core.lua
+LoreUI.lua
