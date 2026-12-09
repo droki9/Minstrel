@@ -3,7 +3,7 @@
 ## IconTexture: Interface\AddOns\Minstrel\Media\Lute
 ## Notes: Play any zone's music anywhere and learn the lore of the places you explore. Shuffle your area's themes, keep favorites and set the Music volume.
 ## Author: droki9
-## Version: 1.1.0
+## Version: 1.1.1
 ## SavedVariables: MinstrelDB
 
 Data.lua
