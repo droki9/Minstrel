@@ -459,7 +459,9 @@ def main():
     # Content not in Forever (owner's call): leave the zone out, and drop its own
     # music files from every other place that lists them (e.g. New Avalon in
     # Eastern Plaguelands keeps only its Mystery tracks).
-    OMIT_ZONES = {"Scarlet Enclave"}
+    # Kul Tiras is an old placeholder area on the Eastern Kingdoms map, not a place
+    # anyone can visit (owner, Dec 8 2026).
+    OMIT_ZONES = {"Scarlet Enclave", "Kul Tiras"}
     OMIT_FILE = re.compile(r"scarlet enclave", re.I)
     omit_ids = set()
     if os.path.exists(listfile):

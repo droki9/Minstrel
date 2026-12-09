@@ -1,13 +1,17 @@
 ## Interface: 16001, 16002
-## Title: Minstrel
+## Title: Minstrel |cff999999- Zone Music & Lore|r
 ## IconTexture: Interface\AddOns\Minstrel\Media\Lute
-## Notes: Know what's playing. Play any zone's music in place of the game's, shuffle your area's themes, and set the Music volume.
+## Notes: Play any zone's music anywhere and learn the lore of the places you explore. Shuffle your area's themes, keep favorites and set the Music volume.
 ## Author: droki9
-## Version: 1.0.2
+## Version: 1.1.0
 ## SavedVariables: MinstrelDB
 
 Data.lua
 Titles.lua
 Lore.lua
+LoreEasternKingdoms.lua
+LoreKalimdor.lua
 Core.lua
+ClickAway.lua
 LoreUI.lua
+Resize.lua

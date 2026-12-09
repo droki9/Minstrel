@@ -14,3 +14,15 @@ play, but random play only moves on from them when the game reports the sound ha
 
 Only file IDs, names and lengths go into the addon. No audio and no game tables are shipped.
 Notes on the rules behind the data (beta entries, duplicates, manual fixes) are in CLAUDE.md.
+
+# Building the lore pages
+
+The `Lore*.lua` files (except `Lore.lua`, which is hand-written) are generated from the text
+files in `tools/lore/`. Edit the text, then run `python3 tools/lore/build_lore.py` and `/reload`.
+
+- `@Place | sources` starts a place. The name must match what the game shows on the minimap.
+- `- text` is a lore card, `* text` is a "Did you know?" card. ` // ` starts a new paragraph.
+- `= Other Name` makes another place name show the same cards.
+- Lines starting with `#` are comments.
+
+A new `Lore<Name>.lua` file must also be added to `Minstrel.toc`.

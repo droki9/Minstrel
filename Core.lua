@@ -35,6 +35,7 @@ local defaults = {
   titles = {},        -- the player's own track names (/minst rename), kept through updates
   dungeons = {},      -- zones seen to be inside an instance (Forever's newer dungeons)
   favorites = {},     -- starred tracks (file IDs, in the order they were added); account-wide
+  recent = {},        -- the last songs Minstrel played (file IDs, newest first); account-wide
   dayStart = 6,       -- server hour day music starts (approximate)
   nightStart = 18,    -- server hour night music starts (approximate)
   point = { "CENTER", "UIParent", "CENTER", 0, 200 },
@@ -68,12 +69,13 @@ local function OnOff(v) return v and "on" or "off" end
 
 local function ShowHelp()
   local lines = {
-    "Minstrel - shows the music for wherever you are, and plays it.",
+    "Minstrel - shows the music for wherever you are, plays it, and tells the lore of the place.",
     "Play shuffles this area's music: a new song when one ends, new music when you move, until you press Stop. Next skips a song.",
     "Or open the track list and pick one track. Next then steps through the list.",
     "Songs play in place of the zone music, at your Music volume. Hover the speaker for the volume slider, click it to mute.",
     "Click the zone name to browse any zone's music. The return button brings you back to where you are.",
     "Hover a track to see its game file and file ID.",
+    "Click the book to read the lore of the place you're in. It also opens by itself the first time you enter a place each session.",
     "Day and night use the server clock: day is " .. db.dayStart .. ":00 to " .. db.nightStart .. ":00. Shuffle plays day themes in the day and night themes at night.",
     "Commands:",
     "  /minst - show this help",
@@ -281,6 +283,19 @@ local function FavoritesEntry()
   return { day = list, night = list, anyTime = true, label = "Favorites" }
 end
 
+-- Recently played: the last songs Minstrel played, newest first. Browsed like
+-- Favorites (browse key RECENT); StartMusic keeps the list.
+local RECENT, RECENT_MAX = "\001recent", 10
+local RECENT_ICON = "Interface\\Icons\\INV_Misc_PocketWatch_01"
+
+local function RecentEntry()
+  local list = {}
+  for _, id in ipairs(db.recent) do
+    if id > 0 or DATA.files[id] then list[#list + 1] = id end
+  end
+  return { day = list, night = list, anyTime = true, label = "Recently played" }
+end
+
 -- Music packs ---------------------------------------------------------------
 -- A pack is a separate addon (## RequiredDeps: Minstrel) that adds music of
 -- its own: its files call Minstrel_AddPack once while loading. Each category
@@ -348,6 +363,7 @@ local function Lookup(real)
   if browsing then
     zone, sub = browseZone, browseSub or ""
     if zone == FAV then return "Favorites", "", FavoritesEntry(), false, browsing end
+    if zone == RECENT then return "Recently played", "", RecentEntry(), false, browsing end
     local cat = packCategory[zone]
     if cat then return cat.name, "", cat.entry, false, browsing end
   else
@@ -766,6 +782,13 @@ end
 -- Play a song in place of the zone music.
 local function StartMusic(fileID)
   SongLog("Playing: " .. TrackName(fileID))
+  -- Recently played: newest first, each song once, at most RECENT_MAX.
+  local recent = db.recent
+  for i = #recent, 1, -1 do
+    if recent[i] == fileID then table.remove(recent, i) end
+  end
+  table.insert(recent, 1, fileID)
+  for i = #recent, RECENT_MAX + 1, -1 do recent[i] = nil end
   nowPlaying, nowStartedAt = fileID, nil   -- started when PlayMusic runs, after the fade-out
   if not GameMusicOn() then
     -- Music was off, so nothing to fade from: switch it on silently, start the
@@ -1173,6 +1196,7 @@ end
 local function UpdateDropdownText()
   if #trackItems == 0 then
     dropdown.text:SetText(browseZone == FAV and "|cff888888No favorites yet: click the star next to a track|r"
+      or browseZone == RECENT and "|cff888888Nothing played yet: songs you play will show here|r"
       or "|cff888888No music data for this area|r")
     dropdown.arrow:SetAlpha(0.35)
     return
@@ -1198,7 +1222,12 @@ local function UpdateDropdownText()
       dropdown.text:SetText(TrackName(selectedFile))
     end
   else
-    local n = #Candidates(trackItems)
+    -- Count every track the list offers (day, night and intro), not just the
+    -- ones that fit the time of day: those are what you can pick from.
+    local n, seen = 0, {}
+    for _, it in ipairs(trackItems) do
+      if it.fileID and not seen[it.fileID] then seen[it.fileID] = true n = n + 1 end
+    end
     local what = browseZone == FAV and (n == 1 and "favorite" or "favorites") or (n == 1 and "track" or "tracks")
     dropdown.text:SetText("|cffcccccc" .. (n == 1 and ("1 " .. what) or ("Click play or select from " .. n .. " " .. what)) .. "|r")
   end
@@ -1347,10 +1376,18 @@ end
 local function TrackListItems()
   if #trackItems == 0 then return trackItems end
   local n = #Candidates(trackItems)
+  -- Shuffle only plays the tracks for the time of day; say so when that is
+  -- fewer than the area has ("3 daytime tracks" while the list shows 6).
+  local areaTotal, seen = 0, {}
+  for _, it in ipairs(trackItems) do
+    if it.fileID and it.active and not seen[it.fileID] then seen[it.fileID] = true areaTotal = areaTotal + 1 end
+  end
+  local kind = n < areaTotal and (IsDay() and " daytime" or " night") or " area"
   local items = {
     {
       label = "|cffffd100Shuffle|r  |cff999999(" .. n .. (browseZone == FAV and (n == 1 and " favorite)" or " favorites)")
-        or (n == 1 and " area track)" or " area tracks)")) .. "|r",
+        or browseZone == RECENT and (n == 1 and " recent track)" or " recent tracks)")
+        or (kind .. (n == 1 and " track)" or " tracks)"))) .. "|r",
       checked = (shuffling and SameSource(radioSource, ViewSource())) or (not shuffling and selectedFile == nil),
       onClick = function()
         Why("Shuffle row in the list")
@@ -1488,6 +1525,13 @@ OpenZoneList = function(keepOpen)
     onClick = function() Browse(FAV, "") end,
     pinned = true,
   }
+  items[#items + 1] = {
+    label = "|cffffd100Recently played|r |cff999999(" .. #db.recent .. ")|r",
+    icon = RECENT_ICON,
+    checked = (browseZone == RECENT),
+    onClick = function() Browse(RECENT, "") end,
+    pinned = true,
+  }
   if browseZone then
     items[#items + 1] = { label = GREEN .. "Back to where I am|r", onClick = ReturnHere, pinned = true }
   end
@@ -1584,6 +1628,8 @@ end
 -- (measured from a screenshot at about RGB 125, 95, 58). The border image is light
 -- grey and gets multiplied by this, so it's a little brighter than the target.
 local BORDER_COLOR = { 0.66, 0.50, 0.31 }
+
+local PLAYER_ALPHA = 0.75   -- default background opacity of the player window (settings slider)
 
 local function Backdrop(f, edge, alpha)
   f:SetBackdrop({
@@ -1799,7 +1845,7 @@ local function CreateUI()
   frame = CreateFrame("Frame", "MinstrelFrame", UIParent, "BackdropTemplate")
   frame:SetSize(WIDTH, HEIGHT)
   frame:SetPoint(unpack(db.point))
-  Backdrop(frame, 12, 0.75)
+  Backdrop(frame, 12, db.playerAlpha or PLAYER_ALPHA)
   frame:SetClampedToScreen(true)
   frame:SetMovable(true)
   frame:EnableMouse(true)
@@ -2649,9 +2695,59 @@ local function CreateSettings()
   Tip(reset, "Move the window back to the middle of the screen.\n/minst reset")
   y = y - 32
 
+  -- Background opacity, 0-100%: only the dark backing, never the text or buttons.
+  local function Opacity(label, tip, get, set, low, high)
+    local t = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    t:SetPoint("TOPLEFT", 22, y)
+    local function Show(v) t:SetText(label .. ": " .. math.floor(v * 100 + 0.5) .. "%") end
+    local sl = CreateFrame("Slider", nil, f, "BackdropTemplate")
+    sl:SetOrientation("HORIZONTAL")
+    sl:SetSize(200, 16)
+    sl:SetPoint("TOPLEFT", 22, y - 14)
+    sl:SetBackdrop({
+      bgFile = "Interface\\Buttons\\UI-SliderBar-Background",
+      edgeFile = "Interface\\Buttons\\UI-SliderBar-Border",
+      tile = true, tileSize = 8, edgeSize = 8,
+      insets = { left = 6, right = 6, top = 3, bottom = 3 },
+    })
+    sl:SetThumbTexture("Interface\\Buttons\\UI-SliderBar-Button-Horizontal")
+    sl:SetMinMaxValues(low or 0, high or 1)
+    sl:SetValueStep(0.05)
+    sl:SetObeyStepOnDrag(true)
+    sl:SetScript("OnValueChanged", function(_, v)
+      Show(v)
+      set(v)
+    end)
+    Tip(sl, tip)
+    refreshers[#refreshers + 1] = function()
+      local v = get()
+      sl:SetValue(v)
+      Show(v)
+    end
+    y = y - 40
+  end
+  Opacity("Music player window opacity", "How see-through the player window's dark background is.",
+    function() return db.playerAlpha or PLAYER_ALPHA end,
+    function(v)
+      db.playerAlpha = v
+      frame:SetBackdropColor(0, 0, 0, v)
+    end)
+  Opacity("Lore window opacity", "How see-through the lore page's dark background is.",
+    function() return Minstrel_Lore_GetAlpha and Minstrel_Lore_GetAlpha() or 0.85 end,
+    function(v) if Minstrel_Lore_SetAlpha then Minstrel_Lore_SetAlpha(v) end end)
+  -- Window size lives in Resize.lua; its corner grips set width and height.
+  if Minstrel_Resize_GetScale then
+    local low, high = Minstrel_Resize_Range()
+    Opacity("Window size", "Make the player, its lists and the lore page bigger or smaller, text and buttons included. Drag a window's corner to change its width and height.",
+      Minstrel_Resize_GetScale, Minstrel_Resize_SetScale, low, high)
+  end
+
   Section("Lore")
   Check("Open lore in new places", "The lore page opens by itself under the player when you walk into a place for the first time each session. The book on the player opens it anytime.\n/minst lore - open or close the lore page\n/minst lore on/off",
     function() return not db.loreOff end, function(v) db.loreOff = not v end)
+  Check("Parchment page", "Show the lore on old paper, like the quest log, instead of the dark background.",
+    function() return Minstrel_Lore_GetParchment and Minstrel_Lore_GetParchment() end,
+    function(v) if Minstrel_Lore_SetParchment then Minstrel_Lore_SetParchment(v) end end)
   y = y - 6
 
   Section("Chat")
