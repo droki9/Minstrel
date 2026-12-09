@@ -14,7 +14,9 @@ local PAD           = 12    -- inner margin
 local HEADER_H      = 40    -- room for the place name and the "Lore" / "Did you know?" label
 local BUTTON        = 20    -- size of the header buttons
 local HISTORY_MAX   = 5     -- places you can step back through
-local SCROLL_SPEED  = 12    -- auto-scroll, in UI units per second
+local SCROLL_SPEED  = 8     -- auto-scroll's overall pace, in UI units per second
+local GLIDE_TIME    = 0.5   -- seconds each line takes to glide up (it rests in between)
+local BODY_SPACING  = 2     -- extra space between lines of the card's text
 local START_DELAY   = 4     -- seconds to read the first lines before scrolling
 local WHEEL_STEP    = 20    -- UI units per mouse-wheel notch
 local CHECK_DELAY   = 1.0   -- zone events come in bursts: look once they've settled
@@ -116,7 +118,7 @@ end
 
 local function SetMinimizeLook()
   local small = not Minimized()
-  local name = small and "UI-Panel-SmallerButton" or "UI-Panel-BiggerButton"
+  local name = small and "UI-Panel-BiggerButton" or "UI-Panel-SmallerButton"
   minimize:SetNormalTexture("Interface\\Buttons\\" .. name .. "-Up")
   minimize:SetPushedTexture("Interface\\Buttons\\" .. name .. "-Down")
 end
@@ -152,16 +154,46 @@ local function ApplyMinimized()
   SetMinimizeLook()
 end
 
--- Slow scroll through a long card; it stops at the end and stays open.
+-- One line of body text, in UI units.
+local function LineHeight()
+  local _, size = body:GetFont()
+  return (size or 10) + BODY_SPACING
+end
+
+-- Scroll positions on whole screen pixels: text drawn between pixels shimmers.
+local function Snap(y)
+  local px = 1
+  if GetPhysicalScreenSize then
+    local _, h = GetPhysicalScreenSize()
+    local scale = page:GetEffectiveScale()
+    if h and h > 0 and scale and scale > 0 then px = 768 / h / scale end
+  end
+  return math.floor(y / px + 0.5) * px
+end
+
+-- Slow scroll through a long card, a line at a time: each line glides up
+-- with a soft start and stop, then rests, so the overall pace is
+-- SCROLL_SPEED. It stops at the end and stays open.
+local glideFrom, glideTo
 local function OnUpdate(self, elapsed)
   if phase == "done" or Minimized() or self:IsMouseOver() then return end
   phaseTime = phaseTime + elapsed
-  if phase == "wait" then
-    if phaseTime >= START_DELAY then phase = "scroll" end
-  elseif phase == "scroll" then
-    offset = math.min(offset + SCROLL_SPEED * elapsed, maxOffset)
-    scroll:SetVerticalScroll(offset)
-    if offset >= maxOffset then phase = "done" end
+  local line = LineHeight()
+  if phase == "wait" or phase == "rest" then
+    local pause = (phase == "wait") and START_DELAY or math.max(0, line / SCROLL_SPEED - GLIDE_TIME)
+    if phaseTime >= pause then
+      glideFrom, glideTo = offset, math.min(offset + line, maxOffset)
+      phase, phaseTime = "glide", 0
+    end
+  elseif phase == "glide" then
+    local t = math.min(phaseTime / GLIDE_TIME, 1)
+    t = t * t * (3 - 2 * t)   -- ease in and out
+    offset = glideFrom + (glideTo - glideFrom) * t
+    scroll:SetVerticalScroll(Snap(offset))
+    if phaseTime >= GLIDE_TIME then
+      offset = glideTo
+      phase, phaseTime = (offset >= maxOffset) and "done" or "rest", 0
+    end
   end
 end
 
@@ -208,7 +240,7 @@ local function Create()
   minimize:SetPoint("RIGHT", close, "LEFT", 2, 0)
   minimize:SetHighlightTexture("Interface\\Buttons\\UI-Panel-MinimizeButton-Highlight", "ADD")
 
-  newer = HeaderButton("Newer place", function() Render(view - 1) end)
+  newer = HeaderButton("Next", function() Render(view - 1) end)
   newer:SetPoint("RIGHT", minimize, "LEFT", -2, 0)
   newer:SetNormalTexture("Interface\\Buttons\\UI-SpellbookIcon-NextPage-Up")
   newer:SetPushedTexture("Interface\\Buttons\\UI-SpellbookIcon-NextPage-Down")
@@ -217,7 +249,7 @@ local function Create()
   counter = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
   counter:SetPoint("RIGHT", newer, "LEFT", 0, 0)
 
-  older = HeaderButton("Earlier place", function() Render(view + 1) end)
+  older = HeaderButton("Previous", function() Render(view + 1) end)
   older:SetPoint("RIGHT", counter, "LEFT", 0, 0)
   older:SetNormalTexture("Interface\\Buttons\\UI-SpellbookIcon-PrevPage-Up")
   older:SetPushedTexture("Interface\\Buttons\\UI-SpellbookIcon-PrevPage-Down")
@@ -241,7 +273,7 @@ local function Create()
   body:SetPoint("TOPLEFT")
   body:SetJustifyH("LEFT")
   body:SetJustifyV("TOP")
-  body:SetSpacing(2)
+  body:SetSpacing(BODY_SPACING)
   page.child = child
 
   -- The wheel scrolls by hand (and stops the auto-scroll where it is).
