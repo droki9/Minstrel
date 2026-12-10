@@ -63,15 +63,23 @@ local function Resolve(name)
   if type(cards) == "table" and #cards > 0 then return name, cards end
 end
 
--- Which of a place's cards to show first, taking turns across visits and
--- sessions, so each visit opens on a card you saw least recently.
+-- Which of a place's cards to show first, taking turns across days, so a
+-- place opens on a card you saw least recently. Within one day (your
+-- computer's calendar day) a place keeps the same first card, however often
+-- you cross back and forth or log in again.
 local function NextStart(place, cards)
   local db = MinstrelDB
   if not db then return 1 end
   db.loreNext = db.loreNext or {}
+  db.loreDay = db.loreDay or {}       -- place -> day its first card was last picked
+  db.loreStart = db.loreStart or {}   -- place -> that first card
+  local today = date and date("%Y-%m-%d")
+  local kept = db.loreStart[place]
+  if today and db.loreDay[place] == today and kept and kept <= #cards then return kept end
   local i = db.loreNext[place] or 1
   if i > #cards then i = 1 end
   db.loreNext[place] = i % #cards + 1
+  db.loreDay[place], db.loreStart[place] = today, i
   return i
 end
 
