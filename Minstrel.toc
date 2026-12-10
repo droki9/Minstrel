@@ -12,6 +12,10 @@ Lore.lua
 LoreEasternKingdoms.lua
 LoreKalimdor.lua
 Core.lua
+Player.lua
+Events.lua
+Settings.lua
+Commands.lua
 ClickAway.lua
 LoreUI.lua
 Resize.lua
